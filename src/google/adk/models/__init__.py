@@ -16,6 +16,7 @@
 
 from .base_llm import BaseLlm
 from .google_llm import Gemini
+from .keras_llm import KerasLlm
 from .llm_request import LlmRequest
 from .llm_response import LlmResponse
 from .registry import LLMRegistry
@@ -23,9 +24,13 @@ from .registry import LLMRegistry
 __all__ = [
     'BaseLlm',
     'Gemini',
+    'KerasLlm',
     'LLMRegistry',
 ]
 
 
 for regex in Gemini.supported_models():
   LLMRegistry.register(Gemini)
+
+for regex in KerasLlm.supported_models():
+  LLMRegistry.register(KerasLlm)
