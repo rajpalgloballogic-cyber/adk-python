@@ -92,7 +92,7 @@ class FunctionTool(BaseTool):
     # Before invoking the function, we check for if the list of args passed in
     # has all the mandatory arguments or not.
     # If the check fails, then we don't invoke the tool and let the Agent know
-    # that there was a missing a input parameter. This will basically help
+    # that there was a missing input parameter. This will basically help
     # the underlying model fix the issue and retry.
     mandatory_args = self._get_mandatory_args()
     missing_mandatory_args = [
@@ -108,7 +108,7 @@ You could retry calling this tool, but it is IMPORTANT for you to provide all th
 
     # Functions are callable objects, but not all callable objects are functions
     # checking coroutine function is not enough. We also need to check whether
-    # Callable's __call__ function is a coroutine funciton
+    # Callable's __call__ function is a coroutine function
     if (
         inspect.iscoroutinefunction(self.func)
         or hasattr(self.func, '__call__')
