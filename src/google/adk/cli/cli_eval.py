@@ -230,7 +230,6 @@ async def run_evals(
         print(f"Running Eval: {eval_set_id}:{eval_name}")
         session_id = f"{EVAL_SESSION_ID_PREFIX}{str(uuid.uuid4())}"
 
-        # TODO: this overrides the seesion_id that was generated locally in the prefix format. 
         inference_result, session_id = (
             await EvaluationGenerator._generate_inferences_from_root_agent(
                 invocations=eval_case.conversation,
