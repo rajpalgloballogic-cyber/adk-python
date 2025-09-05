@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any
 from typing import TYPE_CHECKING
 
+from cachetools import LRUCache
 from google.genai import types
 from pydantic import model_validator
 from typing_extensions import override
@@ -46,10 +47,23 @@ class AgentTool(BaseTool):
     agent: The agent to wrap.
     skip_summarization: Whether to skip summarization of the agent output.
   """
+  _runners: Optional[dict[str, tuple['Runner', 'Session']]]
+  _runners: Optional[dict[str, tuple['Runner', 'Session']]]
 
-  def __init__(self, agent: BaseAgent, skip_summarization: bool = False):
+  def __init__(
+      self,
+      agent: BaseAgent,
+      skip_summarization: bool = False,
+      persist_memory: bool = False,
+      cache_size: int = 128,
+  ):
     self.agent = agent
     self.skip_summarization: bool = skip_summarization
+    self.persist_memory: bool = persist_memory
+    if self.persist_memory:
+      self._runners = LRUCache(maxsize=cache_size)
+    else:
+      self._runners = None
 
     super().__init__(name=agent.name, description=agent.description)
 
@@ -125,19 +139,27 @@ class AgentTool(BaseTool):
           role='user',
           parts=[types.Part.from_text(text=args['request'])],
       )
-    runner = Runner(
-        app_name=self.agent.name,
-        agent=self.agent,
-        artifact_service=ForwardingArtifactService(tool_context),
-        session_service=InMemorySessionService(),
-        memory_service=InMemoryMemoryService(),
-        credential_service=tool_context._invocation_context.credential_service,
-    )
-    session = await runner.session_service.create_session(
-        app_name=self.agent.name,
-        user_id=tool_context._invocation_context.user_id,
-        state=tool_context.state.to_dict(),
-    )
+
+    session_id = tool_context._invocation_context.session.id
+    if self.persist_memory and session_id in self._runners:
+      runner, session = self._runners[session_id]
+    else:
+      runner = Runner(
+          app_name=self.agent.name,
+          agent=self.agent,
+          artifact_service=ForwardingArtifactService(tool_context),
+          session_service=InMemorySessionService(),
+          memory_service=InMemoryMemoryService(),
+          credential_service=tool_context._invocation_context.credential_service,
+      )
+      session = await runner.session_service.create_session(
+          app_name=self.agent.name,
+          user_id=tool_context._invocation_context.user_id,
+          state=tool_context.state.to_dict(),
+          session_id=session_id,
+      )
+      if self.persist_memory:
+        self._runners[session_id] = (runner, session)
 
     last_content = None
     async with Aclosing(
@@ -176,7 +198,10 @@ class AgentTool(BaseTool):
         agent_tool_config.agent, config_abs_path
     )
     return cls(
-        agent=agent, skip_summarization=agent_tool_config.skip_summarization
+        agent=agent,
+        skip_summarization=agent_tool_config.skip_summarization,
+        persist_memory=agent_tool_config.persist_memory,
+        cache_size=agent_tool_config.cache_size,
     )
 
 
@@ -188,3 +213,9 @@ class AgentToolConfig(BaseToolConfig):
 
   skip_summarization: bool = False
   """Whether to skip summarization of the agent output."""
+
+  persist_memory: bool = False
+  """Whether to persist the agent's memory across tool calls."""
+
+  cache_size: int = 128
+  """The maximum number of runners to cache."""

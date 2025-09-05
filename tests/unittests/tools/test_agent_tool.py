@@ -12,14 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from unittest.mock import MagicMock
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.llm_agent import Agent
 from google.adk.agents.sequential_agent import SequentialAgent
+from google.adk.auth.credential_service.in_memory_credential_service import InMemoryCredentialService
 from google.adk.tools.agent_tool import AgentTool
+from google.adk.tools.tool_context import ToolContext
 from google.adk.utils.variant_utils import GoogleLLMVariant
 from google.genai import types
 from google.genai.types import Part
 from pydantic import BaseModel
+from pytest import fixture
 from pytest import mark
 
 from .. import testing_utils
@@ -39,6 +43,31 @@ function_response_custom = Part.from_function_response(
 function_response_no_schema = Part.from_function_response(
     name='tool_agent', response={'result': 'response1'}
 )
+
+
+@fixture
+def agent_tool_test_setup():
+  """Sets up common objects for agent tool tests."""
+  tool_mock_model = testing_utils.MockModel.create(
+      responses=["Sub-agent response 1", "Sub-agent response 2", "Sub-agent response 3"]
+  )
+  tool_agent = Agent(
+      name="tool_agent",
+      model=tool_mock_model,
+  )
+
+  mock_context = MagicMock(spec=ToolContext)
+  mock_invocation_context = MagicMock()
+  mock_session = MagicMock()
+  mock_session.id = "test_session"
+  mock_invocation_context.session = mock_session
+  mock_invocation_context.user_id = "test_user"
+  mock_invocation_context.credential_service = InMemoryCredentialService()
+  mock_context._invocation_context = mock_invocation_context
+  mock_context.state = MagicMock()
+  mock_context.state.to_dict.return_value = {}
+  
+  return tool_agent, tool_mock_model, mock_context
 
 
 def change_state_callback(callback_context: CallbackContext):
@@ -121,6 +150,7 @@ def test_update_artifacts():
 
   tool_agent = SequentialAgent(
       name='tool_agent',
+      sub_agents= [],
       before_agent_callback=before_tool_agent,
   )
 
@@ -355,3 +385,84 @@ def test_agent_tool_response_schema_with_input_schema_no_output_vertex_ai():
   # Should have string response schema for VERTEX_AI when no output_schema
   assert declaration.response is not None
   assert declaration.response.type == types.Type.STRING
+
+@mark.asyncio
+async def test_persist_memory(agent_tool_test_setup):
+  """Tests that the agent tool can persist memory across tool calls."""
+  tool_agent, tool_mock_model, mock_context = agent_tool_test_setup
+  agent_tool = AgentTool(agent=tool_agent, persist_memory=True)
+
+  # First call to the tool
+  await agent_tool.run_async(
+      args={"request": "test1"}, tool_context=mock_context
+  )
+
+  # Second call to the tool
+  await agent_tool.run_async(
+      args={"request": "test2"}, tool_context=mock_context
+  )
+
+  # Check the history of the sub-agent's model
+  # The second request should contain the history of the first call.
+  assert len(tool_mock_model.requests) == 2
+  second_request_contents = tool_mock_model.requests[1].contents
+  assert len(second_request_contents) == 3
+  assert second_request_contents[0].role == "user"
+  assert second_request_contents[0].parts[0].text == "test1"
+  assert second_request_contents[1].role == "model"
+  assert second_request_contents[1].parts[0].text == "Sub-agent response 1"
+  assert second_request_contents[2].role == "user"
+  assert second_request_contents[2].parts[0].text == "test2"
+
+
+@mark.asyncio
+async def test_no_persist_memory(agent_tool_test_setup):
+  """Tests that the agent tool does not persist memory across tool calls."""
+  tool_agent, tool_mock_model, mock_context = agent_tool_test_setup
+  agent_tool = AgentTool(agent=tool_agent, persist_memory=False)
+
+  # First call to the tool
+  await agent_tool.run_async(
+      args={"request": "test1"}, tool_context=mock_context
+  )
+
+  # Second call to the tool
+  await agent_tool.run_async(
+      args={"request": "test2"}, tool_context=mock_context
+  )
+
+  # Check the history of the sub-agent's model
+  # The second request should not contain the history of the first call.
+  assert len(tool_mock_model.requests) == 2
+  second_request_contents = tool_mock_model.requests[1].contents
+  assert len(second_request_contents) == 1
+  assert second_request_contents[0].role == "user"
+  assert second_request_contents[0].parts[0].text == "test2"
+
+@mark.asyncio
+async def test_lru_cache(agent_tool_test_setup):
+  """Tests that the LRU cache evicts runners."""
+  tool_agent, _, mock_context = agent_tool_test_setup
+  agent_tool = AgentTool(agent=tool_agent, persist_memory=True, cache_size=2)
+
+  # First call to the tool
+  mock_context._invocation_context.session.id = "session1"
+  await agent_tool.run_async(
+      args={"request": "test1"}, tool_context=mock_context
+  )
+  assert len(agent_tool._runners) == 1
+
+  # Second call to the tool
+  mock_context._invocation_context.session.id = "session2"
+  await agent_tool.run_async(
+      args={"request": "test2"}, tool_context=mock_context
+  )
+  assert len(agent_tool._runners) == 2
+
+  # Third call to the tool, should evict the first runner
+  mock_context._invocation_context.session.id = "session3"
+  await agent_tool.run_async(
+      args={"request": "test3"}, tool_context=mock_context
+  )
+  assert len(agent_tool._runners) == 2
+  assert "session1" not in agent_tool._runners
