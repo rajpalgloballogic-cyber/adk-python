@@ -184,7 +184,7 @@ class EvaluationGenerator:
           session_id=session_id,
         )
       
-      session_id = session.id
+      session_id = session['id']
     else:
       # session_id is not provided, create a new session id from the provider 
       if not session_id_supplier:
@@ -273,7 +273,7 @@ class EvaluationGenerator:
           )
       )
 
-    return response_invocations, session_id
+    return response_invocations
 
   @staticmethod
   def _process_query_with_session(session_data, data):
