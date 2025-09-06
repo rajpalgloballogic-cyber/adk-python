@@ -30,6 +30,8 @@ from ..artifacts.in_memory_artifact_service import InMemoryArtifactService
 from ..errors.not_found_error import NotFoundError
 from ..sessions.base_session_service import BaseSessionService
 from ..sessions.in_memory_session_service import InMemorySessionService
+from ..sessions.base_session_id_supplier import BaseSessionIdSupplier
+from ..sessions.pre_created_session_id_supplier import PreCreatedSessionIdSupplier
 from ..utils.feature_decorator import experimental
 from .base_eval_service import BaseEvalService
 from .base_eval_service import EvaluateConfig
@@ -70,9 +72,9 @@ class LocalEvalService(BaseEvalService):
       eval_sets_manager: EvalSetsManager,
       metric_evaluator_registry: MetricEvaluatorRegistry = DEFAULT_METRIC_EVALUATOR_REGISTRY,
       session_service: BaseSessionService = InMemorySessionService(),
+      session_id_supplier: BaseSessionIdSupplier = PreCreatedSessionIdSupplier(InMemorySessionService()),
       artifact_service: BaseArtifactService = InMemoryArtifactService(),
       eval_set_results_manager: Optional[EvalSetResultsManager] = None,
-      session_id_supplier: Callable[[], str] = _get_session_id,
   ):
     self._root_agent = root_agent
     self._eval_sets_manager = eval_sets_manager
@@ -350,7 +352,13 @@ class LocalEvalService(BaseEvalService):
       root_agent: BaseAgent,
   ) -> InferenceResult:
     initial_session = eval_case.session_input
-    session_id = self._session_id_supplier()
+
+    session_id = await self._session_id_supplier.get_session_id(
+      app_name=app_name, 
+      user_id=initial_session.user_id if initial_session else "test_user_id", 
+      initial_state=initial_session.state if initial_session else {}
+    )
+
     inference_result = InferenceResult(
         app_name=app_name,
         eval_set_id=eval_set_id,
@@ -359,7 +367,7 @@ class LocalEvalService(BaseEvalService):
     )
 
     try:
-      inferences, session_id = (
+      inferences = (
           await EvaluationGenerator._generate_inferences_from_root_agent(
               invocations=eval_case.conversation,
               root_agent=root_agent,
@@ -371,7 +379,8 @@ class LocalEvalService(BaseEvalService):
       )
 
       inference_result.inferences = inferences
-      inference_result.session_id = session_id  # Relevant for Vertex AI Session Service and other services that use ad-hoc session id.
+      # TODO: remove this after the changes
+      # inference_result.session_id = session_id  # Relevant for Vertex AI Session Service and other services that use ad-hoc session id.
       inference_result.status = InferenceStatus.SUCCESS
 
       return inference_result
