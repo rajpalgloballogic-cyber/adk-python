@@ -150,7 +150,7 @@ class EvaluationGenerator:
       session_id_supplier: Optional[BaseSessionIdSupplier] = None,
       artifact_service: Optional[BaseArtifactService] = None,
       memory_service: Optional[BaseMemoryService] = None,
-  ) -> tuple[list[Invocation], str]:
+  ) -> list[Invocation]:
     """Scrapes the root agent given the list of Invocations."""
     # TODO: after changes, what's the correct output type?
     if not session_service:

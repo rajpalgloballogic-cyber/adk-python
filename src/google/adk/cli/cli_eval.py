@@ -257,7 +257,7 @@ async def run_evals(
         print(f"Running Eval: {eval_set_id}:{eval_name}")
         session_id = f"{EVAL_SESSION_ID_PREFIX}{str(uuid.uuid4())}"
 
-        inference_result, session_id = (
+        inference_result = (
             await EvaluationGenerator._generate_inferences_from_root_agent(
                 invocations=eval_case.conversation,
                 root_agent=root_agent,
