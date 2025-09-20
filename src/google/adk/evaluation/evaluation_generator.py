@@ -134,10 +134,9 @@ class EvaluationGenerator:
       agent_to_evaluate = root_agent.find_agent(agent_name)
       assert agent_to_evaluate, f"Sub-Agent `{agent_name}` not found."
 
-    response_invocations, _ = await EvaluationGenerator._generate_inferences_from_root_agent(
+    return await EvaluationGenerator._generate_inferences_from_root_agent(
         invocations, agent_to_evaluate, reset_func, initial_session
     )
-    return response_invocations
 
   @staticmethod
   async def _generate_inferences_from_root_agent(
