@@ -260,13 +260,6 @@ def mock_session_service():
         session_data[app_name][user_id] = {}
 
       # Create the session
-      session = {
-          "id": session_id,
-          "app_name": app_name,
-          "user_id": user_id,
-          "events": [],
-          "state": state or {},
-      }
       session = Session(
         id=session_id,
         app_name=app_name,
