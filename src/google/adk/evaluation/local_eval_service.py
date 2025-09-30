@@ -30,6 +30,8 @@ from ..artifacts.in_memory_artifact_service import InMemoryArtifactService
 from ..errors.not_found_error import NotFoundError
 from ..sessions.base_session_service import BaseSessionService
 from ..sessions.in_memory_session_service import InMemorySessionService
+from ..sessions.base_session_id_supplier import BaseSessionIdSupplier
+from ..sessions.pre_created_session_id_supplier import PreCreatedSessionIdSupplier
 from ..utils.feature_decorator import experimental
 from .base_eval_service import BaseEvalService
 from .base_eval_service import EvaluateConfig
@@ -57,10 +59,6 @@ logger = logging.getLogger('google_adk.' + __name__)
 EVAL_SESSION_ID_PREFIX = '___eval___session___'
 
 
-def _get_session_id() -> str:
-  return f'{EVAL_SESSION_ID_PREFIX}{str(uuid.uuid4())}'
-
-
 @experimental
 class LocalEvalService(BaseEvalService):
   """An implementation of BaseEvalService, that runs the evals locally."""
@@ -71,9 +69,9 @@ class LocalEvalService(BaseEvalService):
       eval_sets_manager: EvalSetsManager,
       metric_evaluator_registry: Optional[MetricEvaluatorRegistry] = None,
       session_service: Optional[BaseSessionService] = None,
+      session_id_supplier: BaseSessionIdSupplier = None,
       artifact_service: Optional[BaseArtifactService] = None,
       eval_set_results_manager: Optional[EvalSetResultsManager] = None,
-      session_id_supplier: Callable[[], str] = _get_session_id,
   ):
     self._root_agent = root_agent
     self._eval_sets_manager = eval_sets_manager
@@ -82,6 +80,7 @@ class LocalEvalService(BaseEvalService):
     )
     session_service = session_service or InMemorySessionService()
     artifact_service = artifact_service or InMemoryArtifactService()
+    session_id_supplier = session_id_supplier or PreCreatedSessionIdSupplier(session_service)
     self._metric_evaluator_registry = metric_evaluator_registry
     self._session_service = session_service
     self._artifact_service = artifact_service
@@ -362,7 +361,13 @@ class LocalEvalService(BaseEvalService):
       root_agent: BaseAgent,
   ) -> InferenceResult:
     initial_session = eval_case.session_input
-    session_id = self._session_id_supplier()
+
+    session_id = await self._session_id_supplier.get_session_id(
+      app_name=app_name, 
+      user_id=initial_session.user_id if initial_session else "test_user_id", 
+      initial_state=initial_session.state if initial_session else {}
+    )
+
     inference_result = InferenceResult(
         app_name=app_name,
         eval_set_id=eval_set_id,

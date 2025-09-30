@@ -39,6 +39,7 @@ from google.adk.events.event import Event
 from google.adk.events.event_actions import EventActions
 from google.adk.runners import Runner
 from google.adk.sessions.base_session_service import ListSessionsResponse
+from google.adk.sessions.session import Session
 from google.genai import types
 from pydantic import BaseModel
 import pytest
@@ -259,13 +260,14 @@ def mock_session_service():
         session_data[app_name][user_id] = {}
 
       # Create the session
-      session = {
-          "id": session_id,
-          "app_name": app_name,
-          "user_id": user_id,
-          "events": [],
-          "state": state or {},
-      }
+      session = Session(
+        id=session_id,
+        app_name=app_name,
+        user_id=user_id,
+        events=[],
+        state=state or {},
+        last_update_time=0.0,
+      )
 
       session_data[app_name][user_id][session_id] = session
       return session
@@ -473,7 +475,7 @@ async def create_test_session(
       state={},
   )
 
-  logger.info(f"Created test session: {session['id']}")
+  logger.info(f"Created test session: {session.id}")
   return test_session_info
 
 
