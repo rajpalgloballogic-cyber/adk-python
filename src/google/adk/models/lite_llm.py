@@ -273,7 +273,7 @@ def _get_content(
             "type": "audio_url",
             "audio_url": {"url": data_uri, "format": format_type},
         })
-      elif part.inline_data.mime_type == "application/pdf":
+      elif part.inline_data.mime_type in ("application/pdf", "text/plain"):
         format_type = part.inline_data.mime_type
         content_objects.append({
             "type": "file",
