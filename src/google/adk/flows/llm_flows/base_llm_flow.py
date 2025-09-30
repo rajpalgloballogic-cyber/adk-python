@@ -311,6 +311,12 @@ class BaseLlmFlow(ABC):
                 author=get_author_for_event(llm_response),
             )
 
+            trace_call_llm(
+                invocation_context,
+                model_response_event.id,
+                llm_request,
+                llm_response,
+            )
             async with Aclosing(
                 self._postprocess_live(
                     invocation_context,
