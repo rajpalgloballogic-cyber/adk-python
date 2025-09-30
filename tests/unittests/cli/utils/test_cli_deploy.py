@@ -388,6 +388,104 @@ def test_to_gke_happy_path(
   assert f"containerPort: 9090" in yaml_content
   assert f"targetPort: 9090" in yaml_content
   assert "type: LoadBalancer" in yaml_content
+  assert "serviceAccountName:" not in yaml_content
 
   # 4. Verify cleanup
   assert str(rmtree_recorder.get_last_call_args()[0]) == str(tmp_path)
+
+def test_to_gke_with_service_account(
+    monkeypatch: pytest.MonkeyPatch,
+    agent_dir: Callable[[bool, bool], Path],
+    tmp_path: Path,
+) -> None:
+  """
+  Tests that `to_gke` correctly adds the serviceAccountName to the
+  deployment manifest when the parameter is provided.
+  """
+  src_dir = agent_dir(False, False)
+  monkeypatch.setattr(subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=""))
+  monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: None)
+
+  # Execute with the new service_account_name parameter
+  cli_deploy.to_gke(
+      agent_folder=str(src_dir),
+      project="gke-proj",
+      region="us-east1",
+      cluster_name="my-gke-cluster",
+      service_name="gke-svc",
+      app_name="agent",
+      temp_folder=str(tmp_path),
+      port=9090,
+      trace_to_cloud=False,
+      with_ui=False,
+      log_level="debug",
+      adk_version="1.2.0",
+      service_account_name="my-test-sa",
+  )
+
+  deployment_yaml_path = tmp_path / "deployment.yaml"
+  assert deployment_yaml_path.is_file()
+  yaml_content = deployment_yaml_path.read_text()
+
+  assert "serviceAccountName: my-test-sa" in yaml_content
+
+def test_to_gke_editable_mode(
+    monkeypatch: pytest.MonkeyPatch,
+    agent_dir: Callable[[bool, bool], Path],
+    tmp_path: Path,
+) -> None:
+  """
+  Tests that `to_gke` with `editable=True` generates the correct Dockerfile.
+
+  Verifies:
+  1. The local ADK source is copied (mocked).
+  2. The Dockerfile contains `COPY` and `pip install --editable` commands.
+  3. The Dockerfile does NOT contain the standard `pip install from pypi`.
+  """
+  src_dir = agent_dir(False, False)
+  # Mock subprocess and cleanup functions
+  monkeypatch.setattr(subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=""))
+  monkeypatch.setattr(shutil, "rmtree", lambda *a, **k: None)
+
+  # Mock the shutil.copytree to avoid actual file operations for the ADK source
+  copytree_recorder = _Recorder()
+  # The first call will be for the agent, the second for the ADK source
+  original_copytree = shutil.copytree
+  def mock_copytree(src, dst, **kwargs):
+    copytree_recorder(src, dst, **kwargs)
+    # We still need to copy the agent for the test to proceed
+    if "agent" in str(src):
+      original_copytree(src, dst, **kwargs)
+
+  monkeypatch.setattr(shutil, "copytree", mock_copytree)
+
+  # Execute
+  cli_deploy.to_gke(
+      agent_folder=str(src_dir),
+      project="gke-proj",
+      region="us-east1",
+      cluster_name="my-gke-cluster",
+      service_name="gke-svc",
+      app_name="agent",
+      temp_folder=str(tmp_path),
+      port=9090,
+      trace_to_cloud=False,
+      with_ui=False,
+      log_level="debug",
+      adk_version="1.2.0",
+      editable=True, # Test the new editable path
+  )
+
+  # 1. Verify that copytree was called for the ADK source
+  assert len(copytree_recorder.calls) == 2
+  adk_source_copy_call = copytree_recorder.calls[1][0]
+  assert str(adk_source_copy_call[1]) == str(tmp_path / "adk_local_src")
+
+  # 2. Verify Dockerfile content for editable mode
+  dockerfile_path = tmp_path / "Dockerfile"
+  assert dockerfile_path.is_file()
+  dockerfile_content = dockerfile_path.read_text()
+
+  assert "COPY --chown=myuser:myuser adk_local_src/ /app/adk_local_src/" in dockerfile_content
+  assert 'RUN pip install --editable "/app/adk_local_src/[extensions]"' in dockerfile_content
+  assert "RUN pip install google-adk==" not in dockerfile_content
