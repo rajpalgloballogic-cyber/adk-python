@@ -397,14 +397,16 @@ def get_fast_api_app(
         return _get_a2a_runner_async
 
       for p in base_path.iterdir():
-        # only folders with an agent.json file representing agent card are valid
+        # only folders with an agent-card.json or agent.json file representing agent card are valid
         # a2a agents
-        if (
-            p.is_file()
-            or p.name.startswith((".", "__pycache__"))
-            or not (p / "agent.json").is_file()
-        ):
+        if p.is_file() or p.name.startswith(('.', '__pycache__')):
           continue
+
+        json_file = p / 'agent-card.json'
+        if not json_file.is_file():
+          json_file = p / 'agent.json'
+          if not json_file.is_file():
+            continue
 
         app_name = p.name
         logger.info("Setting up A2A agent: %s", app_name)
@@ -417,8 +419,7 @@ def get_fast_api_app(
           request_handler = DefaultRequestHandler(
               agent_executor=agent_executor, task_store=a2a_task_store
           )
-
-          with (p / "agent.json").open("r", encoding="utf-8") as f:
+          with json_file.open("r", encoding="utf-8") as f:
             data = json.load(f)
             agent_card = AgentCard(**data)
 
