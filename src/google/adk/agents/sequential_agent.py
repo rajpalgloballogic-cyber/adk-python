@@ -81,7 +81,8 @@ class SequentialAgent(BaseAgent):
           yield event
           if ctx.should_pause_invocation(event):
             pause_invocation = True
-
+          if event.actions and event.actions.escalate:
+            return
       # Skip the rest of the sub-agents if the invocation is paused.
       if pause_invocation:
         return
