@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from google.genai import types
 from pydantic import model_validator
+from pydantic import TypeAdapter
 from typing_extensions import override
 
 from . import _automatic_function_calling_util
@@ -26,6 +27,7 @@ from ..agents.common_configs import AgentRefConfig
 from ..memory.in_memory_memory_service import InMemoryMemoryService
 from ..utils.context_utils import Aclosing
 from ._forwarding_artifact_service import ForwardingArtifactService
+from ._gemini_schema_util import validate_and_dump_schema
 from .base_tool import BaseTool
 from .tool_configs import BaseToolConfig
 from .tool_configs import ToolArgsConfig
@@ -111,14 +113,15 @@ class AgentTool(BaseTool):
       tool_context.actions.skip_summarization = True
 
     if isinstance(self.agent, LlmAgent) and self.agent.input_schema:
-      input_value = self.agent.input_schema.model_validate(args)
+      input_value = TypeAdapter(self.agent.input_schema).validate_python(args)
+      text = (
+          TypeAdapter(self.agent.input_schema)
+          .dump_json(input_value, exclude_none=True)
+          .decode('utf-8')
+      )
       content = types.Content(
           role='user',
-          parts=[
-              types.Part.from_text(
-                  text=input_value.model_dump_json(exclude_none=True)
-              )
-          ],
+          parts=[types.Part.from_text(text=text)],
       )
     else:
       content = types.Content(
@@ -163,9 +166,9 @@ class AgentTool(BaseTool):
       return ''
     merged_text = '\n'.join(p.text for p in last_content.parts if p.text)
     if isinstance(self.agent, LlmAgent) and self.agent.output_schema:
-      tool_result = self.agent.output_schema.model_validate_json(
-          merged_text
-      ).model_dump(exclude_none=True)
+      tool_result = validate_and_dump_schema(
+          self.agent.output_schema, merged_text
+      )
     else:
       tool_result = merged_text
     return tool_result
