@@ -222,6 +222,9 @@ class LlmAgent(BaseAgent):
   """
   disallow_transfer_to_peers: bool = False
   """Disallows LLM-controlled transferring to the peer agents."""
+
+  require_confirmation_for_transfer: bool = False
+  """If True, requires user confirmation before transferring to another agent."""
   # LLM-based agent transfer configs - End
 
   include_contents: Literal['default', 'none'] = 'default'
