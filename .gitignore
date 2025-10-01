@@ -92,6 +92,29 @@ uv.lock
 docs/_build/
 site/
 
+# Claude Code specific
+CLAUDE.md.bak
+*.claude
+.claude/
+claude_context/
+claude_logs/
+
+# SQLite databases (development only)
+*.db
+*.sqlite
+*.sqlite3
+memory.db
+agent_memory.db
+
+# Python compatibility testing files (development only)
+check_py39_compatibility.py
+test_runtime_compatibility.py
+test_py39_docker.py
+test_simple_py39.py
+test_core_py39.py
+test_sqlite_docker.py
+test_real_sqlite_docker.py
+
 # Misc
 .DS_Store
 Thumbs.db
