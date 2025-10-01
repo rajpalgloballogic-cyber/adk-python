@@ -1271,6 +1271,16 @@ def cli_deploy_cloud_run(
     ),
 )
 @click.option(
+    "--service_account",
+    type=str,
+    help=(
+        "Optional. Google Cloud service account to be used by the agent."
+        "It will override GOOGLE_CLOUD_SERVICE_ACCOUNT in the .env file "
+        "(if it exists). If not provided, "
+        "the AI Platform Reasoning Engine Service Agent will be used."
+    ),
+)
+@click.option(
     "--staging_bucket",
     type=str,
     help="Required. GCS bucket for staging the deployment artifacts.",
@@ -1381,6 +1391,7 @@ def cli_deploy_agent_engine(
     agent: str,
     project: str,
     region: str,
+    service_account: Optional[str],
     staging_bucket: str,
     agent_engine_id: Optional[str],
     trace_to_cloud: bool,
@@ -1406,6 +1417,7 @@ def cli_deploy_agent_engine(
         agent_folder=agent,
         project=project,
         region=region,
+        service_account=service_account,
         staging_bucket=staging_bucket,
         agent_engine_id=agent_engine_id,
         trace_to_cloud=trace_to_cloud,
